@@ -7,3 +7,4 @@
 ## 챕터별 정리글
 
 - Chapter 7 : [클래스의 상속](./chapter07-inheritance.md)
+- Chapter 8 : [상속과 다형성](./chapter08-vitual.md)
