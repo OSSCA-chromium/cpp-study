@@ -211,11 +211,13 @@ class ShortcutsBackend : public RefcountedKeyedService,
                          public TemplateURLServiceObserver {
 ```
 
-| 기초 클래스                       | `ShortcutsBackend`에서 맡는 역할                                                                                                                                               | IS-A 관계                                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| `RefcountedKeyedService`          | `ShutdownOnUIThread()`에서 방문 기록 알림 등록을 해제한다.                                                                                        | 서비스 종료 절차에 참여하는 서비스의 일종이다. |
-| `history::HistoryServiceObserver` | 방문 기록 삭제 알림을 받는다. `OnHistoryDeletions()`는 전체 기록을 지웠다면 저장된 제안 데이터를 모두 삭제하고, 일부만 지웠다면 삭제된 주소에 해당하는 데이터를 찾아 삭제한다. | 방문 기록 서비스의 관찰자다.                   |
-| `TemplateURLServiceObserver`      | 검색 엔진 설정의 변경 알림을 받는다. `OnTemplateURLServiceChanged()`는 삭제되었거나 비활성화된 검색 키워드와 연결된 데이터를 정리한다.                                         | 검색 엔진 설정 서비스의 관찰자다.              |
+이 선언을 읽을 때는 **기초 타입이 어떤 역할을 약속하는지**와 **파생 클래스가 그 역할에서 실제로 무엇을 하는지**를 차례로 보면 이해하기 쉽다. 예를 들어 방문 기록 서비스는 관찰자에게 삭제 사실을 알려 준다. 삭제된 주소를 자동완성 목록에서도 지우는 일은 그 알림을 받은 `ShortcutsBackend`가 맡는다.
+
+| 기초 클래스 | 기초 클래스가 제공하는 역할 | `ShortcutsBackend`가 추가한 동작 | IS-A 관계 |
+| --- | --- | --- | --- |
+| `RefcountedKeyedService` | 서비스 종료 시 호출할 함수 `ShutdownOnUIThread()`를 제공한다. | 종료 시 방문 기록 알림 등록을 해제한다. | 종료 절차에 참여하는 서비스다. |
+| `history::HistoryServiceObserver` | 방문 기록이 삭제됐을 때 받을 알림 함수 `OnHistoryDeletions()`를 제공한다. | 삭제된 주소와 연결된 자동완성 데이터를 지운다. 전체 방문 기록을 지웠다면 해당 데이터를 모두 지운다. | 방문 기록 서비스의 관찰자다. |
+| `TemplateURLServiceObserver` | 검색 엔진 설정이 바뀌었을 때 받을 알림 함수 `OnTemplateURLServiceChanged()`를 제공한다. | 삭제되거나 비활성화된 검색 키워드와 연결된 데이터를 지운다. | 검색 엔진 설정 서비스의 관찰자다. |
 
 세 역할의 실제 구현은 같은 파일에서 확인할 수 있다. [Chromium `shortcuts_backend.cc`](https://chromium.googlesource.com/chromium/src/+/main/components/omnibox/browser/shortcuts_backend.cc)
 
@@ -233,5 +235,7 @@ class ShortcutsBackend : public RefcountedKeyedService,
 ```cpp
 class COMPONENTS_PREFS_EXPORT PrefChangeRegistrar final : public PrefObserver {
 ```
+
+기초 클래스인 `PrefObserver`는 설정 변경을 받는 함수 `OnPreferenceChanged()`를 선언한다. 파생 클래스인 `PrefChangeRegistrar`는 이 알림을 받아 설정 항목별로 전달하는 역할을 맡는다.
 
 `PrefChangeRegistrar`는 설정 항목을 등록할 때 `service_->AddPrefObserver(path, this);`를 호출한다. 이때 환경설정 서비스에는 자신을 `PrefObserver`로 넘긴다. 이후 설정이 바뀌면 서비스가 `OnPreferenceChanged()`를 호출하고, `PrefChangeRegistrar`는 그 항목에 등록된 함수가 있으면 실행한다. 클래스 선언의 `final`은 다른 클래스가 `PrefChangeRegistrar`를 다시 상속할 수 없다는 뜻이다. 공개 상속으로 관찰자 역할을 제공하면서 구현 클래스의 추가 상속은 막은 사례다. [Chromium `pref_change_registrar.cc`](https://chromium.googlesource.com/chromium/src/+/main/components/prefs/pref_change_registrar.cc)
