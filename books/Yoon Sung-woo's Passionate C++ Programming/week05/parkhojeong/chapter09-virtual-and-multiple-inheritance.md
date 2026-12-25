@@ -305,7 +305,7 @@ ThemeObserver* wrong = static_cast<ThemeObserver*>(raw);   // 0x1000 그대로
 NotifyThemeChanged(wrong);                             // ???
 ```
 
-`wrong`은 `0x1000`, 즉 `TabObserver`의 vptr을 가리킨다. `NotifyThemeChanged`는 이걸 `ThemeObserver`의 vtable인 줄 알고 첫 번째 칸을 부른다. 그 칸에 있는 건 `MainWindow::OnTabAdded`다. 테마가 바뀌었다고 알렸는데 탭 개수가 늘어나는 셈이다. 물론 C++ 표준에서 이건 정의되지 않은 동작이라, 실제로는 더 이상한 일이 생길 수도 있다. `void*`로 바꿨다면 원래 타입(`MainWindow*`)으로 되돌린 다음 `ThemeObserver*`로 바꿔야 안전하다.
+`void* raw = b;`는 객체나 vptr을 바꾸지 않고 주소를 `void*`에 담는다. 이후 `static_cast<ThemeObserver*>(raw)`에서 컴파일러가 보는 변환은 `MainWindow* → ThemeObserver*`가 아니라 `void* → ThemeObserver*`다. `static_cast`는 원래 객체의 타입을 찾아 주지 않으므로, `ThemeObserver` 부분으로 이동하는 주소 조정도 일어나지 않는다. 앞에서 가정한 배치에서는 `wrong`이 `0x1000`, 즉 `TabObserver` 부분의 시작 주소를 가리킨다. `NotifyThemeChanged`는 유효한 `ThemeObserver*`를 받았다고 전제하지만, 실제로는 그렇지 않으므로 이 호출은 정의되지 않은 동작이다. vtable 그림을 그대로 따라가면 `MainWindow::OnTabAdded`가 호출되어 탭 개수가 늘어나는 상황을 예상할 수 있지만, 그 결과가 보장되지는 않는다. `raw`가 살아 있는 `MainWindow` 객체의 포인터에서 만들어졌다면, `static_cast<MainWindow*>(raw)`로 원래 타입을 복원한 다음 `ThemeObserver*`로 변환해야 필요한 주소 조정이 이루어진다.
 
 ### 다이아몬드와 가상 상속
 
