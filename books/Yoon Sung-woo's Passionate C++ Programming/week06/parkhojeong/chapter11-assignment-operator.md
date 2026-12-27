@@ -220,6 +220,22 @@ scoped_refptr& operator=(scoped_refptr r) noexcept {
 }
 ```
 
+`a`와 `b`가 각각 객체를 가리키고 있다고 가정하고 `a = b`를 따라가 보자.
+
+1. `b`를 복사해 매개변수 `r`을 만든다. `b`가 가리키는 객체의 참조 카운트가 하나 늘어난다.
+2. `swap(r)`으로 `a`와 `r`의 포인터를 맞바꾼다.
+3. `r`이 소멸하면서 `a`가 원래 가리키던 객체의 참조 카운트가 하나 줄어든다. 0이 되면 객체를 해제한다.
+
+앞에서 본 `Person`처럼 기존 자원의 정리를 소멸자에게 맡겼다.
+
+그런데 왜 `GURL`은 경우를 나눠서 처리하고, `scoped_refptr`는 복사한 다음 맞바꿀까?
+
+`GURL`은 `inner_url_`이 가리키는 객체의 내용까지 복사해야 한다. 양쪽 모두 `inner_url_`이 있다면 기존 객체에 덮어써서 불필요한 메모리 할당을 줄일 수 있다.
+
+반면 `scoped_refptr`는 포인터를 복사하고 참조 카운트만 올리면 된다. 복사 비용이 상대적으로 작고, 복사 생성자와 소멸자를 활용해 대입 연산자를 간단하게 구현할 수 있다.
+
+[C++ Core Guidelines C.60](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#rc-copy-assignment)에서도 Copy-and-Swap의 예외 안전성과 기존 자원을 재사용했을 때의 성능상 이점을 함께 설명한다.
+
 ## 마치며
 
 - 왼쪽 객체가 **처음 만들어지면** 복사 생성자, **이미 있었으면** 대입 연산자가 불린다.
