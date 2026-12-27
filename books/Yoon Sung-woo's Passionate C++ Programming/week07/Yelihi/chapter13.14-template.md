@@ -153,9 +153,11 @@ constexpr T FromBigEndian(std::span<const uint8_t, sizeof(T)> bytes) {
 
 `first<2>()`는 앞의 두 원소를 가리키고, 길이 2가 타입에 기록된 뷰를 만든다. Chromium의 포트 변환 함수에는 이 길이 정보가 필요하다.
 
-`first(2u)`도 앞의 두 원소를 가리킬 수 있지만, 결과 타입에는 길이를 기록하지 않는다. 어느 쪽이든 원본에 요청한 원소 수가 있는지는 실행 중에 검사한다.
+`first(2u)`도 앞의 두 원소를 가리킬 수 있지만, 결과 타입에는 길이를 기록하지 않는다.
 
-**앞부분을 꺼내는 두 가지 방법** · [span.h 1186–1201행](https://github.com/chromium/chromium/blob/54b14950d9e61fa77de360ff0ee8a57856e54c16/base/containers/span.h#L1186-L1201)
+`first<2>()`의 범위 검사 시점은 원본의 길이가 타입에 기록되어 있는지에 따라 달라진다. 고정 길이 원본에는 컴파일할 때 검사하고, 아래 예제처럼 동적 길이 원본에는 실행 중에 검사한다.
+
+**동적 길이 `span`에서 앞부분을 꺼내는 두 방식** · [span.h 1186–1201행](https://github.com/chromium/chromium/blob/54b14950d9e61fa77de360ff0ee8a57856e54c16/base/containers/span.h#L1186-L1201)
 
 ```cpp
   template <size_t Count>
@@ -176,7 +178,12 @@ constexpr T FromBigEndian(std::span<const uint8_t, sizeof(T)> bytes) {
 >
 > `first<2>()`의 `2`는 템플릿 인자다. `first(2u)`의 `2u`는 일반 함수 인자이며, `u`는 부호 없는 정수 리터럴이라는 뜻이다. 이렇게 같은 이름으로 호출 방식이 다른 함수를 제공하는 것을 **오버로딩**이라고 한다.
 >
-> 두 구현 모두 `SPAN_BOUNDS_CHECK`로 요청한 개수를 확인한 뒤 `unchecked`로 뷰를 만든다.
+> | 원본 `span`의 길이 | `first<2>()`의 범위 검사 | `first(2u)`의 범위 검사 |
+> | --- | --- | --- |
+> | 고정 길이 `span<T, 5>` | 컴파일할 때 | 실행 중 |
+> | 동적 길이 `span<T>` | 실행 중 | 실행 중 |
+>
+> 고정 길이 원본에 `first<N>()`을 호출하면 `requires(Count <= extent)`가 범위를 벗어나는 호출을 컴파일 단계에서 막는다. 동적 길이 원본에서는 위 코드처럼 `SPAN_BOUNDS_CHECK`로 현재 길이를 확인한다. [고정 길이 구현](https://github.com/chromium/chromium/blob/54b14950d9e61fa77de360ff0ee8a57856e54c16/base/containers/span.h#L722-L737) · [동적 길이 구현](https://github.com/chromium/chromium/blob/54b14950d9e61fa77de360ff0ee8a57856e54c16/base/containers/span.h#L1186-L1200)
 
 ### ② Chromium에서 사용하는 방식
 
@@ -973,3 +980,7 @@ Chromium의 바인딩은 함수와 대상은 바꿔 받되 약한 포인터 검�
 | 구체 타입이 늘어날 때 사용하는 코드도 바뀐다 | 생성 방법의 차이를 생성 경계에 둔다 | 공통 인터페이스에 필요한 동작을 정한다 |
 | 중복 완료가 상태를 두 번 바꾼다 | 실행 횟수 제약을 콜백 계약에 표현한다 | 성공·실패·취소 중 무엇이 완료인지 정한다 |
 | 비동기 호출이 대상의 수명보다 늦게 도착한다 | 호출 직전 대상의 유효성 검사를 공유한다 | 대상 없이도 결과를 처리해야 하는지 정한다 |
+
+마지막 행은 7절의 HTTP 파서 사례에서 가져왔다. 콜백을 만든 뒤 파서가 사라질 수 있으므로, 바인딩 구현은 메서드를 부르기 직전에 `WeakPtr`의 유효성을 확인한다. 이 검사는 호출할 메서드나 대상 타입이 달라져도 같은 방식으로 적용할 수 있다.
+
+파서가 사라진 뒤에도 결과를 보관해야 하는지는 작업의 정책이다. 그 판단은 요청을 관리하는 코드에 두면 결과 처리 방침이 바뀌어도 콜백의 유효성 검사까지 고칠 필요가 없다.
