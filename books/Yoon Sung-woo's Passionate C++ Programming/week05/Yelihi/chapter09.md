@@ -16,14 +16,52 @@ LastDerived
 
 두 경로에서 실행할 함수 본문은 같은 `Base::SimpleFunc()`다. 하지만 함수 안의 `this`가 어느 `Base` 부분을 가리키느냐에 따라 읽는 `base_val`이 달라진다. 그래서 `LastDerived` 안에서 경로를 지정하지 않고 `SimpleFunc()`를 호출하면 모호하다. `Base* bptr = &ld;`도 어느 `Base`를 가리킬지 정할 수 없어 컴파일되지 않는다.
 
-두 값을 따로 유지하고 싶다면, 아래처럼 호출할 때 경로를 지정하면 된다.
+아래는 그대로 실행할 수 있는 전체 예제다. 두 중간 클래스의 상속 선언에서 각각 `public Base`를, 생성자에서 각자 전달하는 `100`과 `200`을 확인하자. `ComplexFunc()`는 클래스 이름을 붙여 어떤 경로를 거칠지 지정한다.
 
 ```cpp
-void ComplexFunc() {
-    MiddleDerivedOne::SimpleFunc();  // base_val = 100
-    MiddleDerivedTwo::SimpleFunc();  // base_val = 200
+#include <iostream>
+
+class Base {
+private:
+    int base_val;
+public:
+    Base(int n = 10) : base_val(n) {}
+
+    void SimpleFunc() {
+        std::cout << "Base::SimpleFunc, base_val = " << base_val << '\n';
+    }
+};
+
+class MiddleDerivedOne : public Base {
+public:
+    MiddleDerivedOne() : Base(100) {}
+};
+
+class MiddleDerivedTwo : public Base {
+public:
+    MiddleDerivedTwo() : Base(200) {}
+};
+
+class LastDerived : public MiddleDerivedOne, public MiddleDerivedTwo {
+public:
+    void ComplexFunc() {
+        MiddleDerivedOne::SimpleFunc();
+        MiddleDerivedTwo::SimpleFunc();
+    }
+};
+
+int main() {
+    LastDerived ld;
+    ld.ComplexFunc();
 }
 ```
+
+```text
+Base::SimpleFunc, base_val = 100
+Base::SimpleFunc, base_val = 200
+```
+
+호출의 모호성을 확인하려면 `ComplexFunc()` 본문의 두 호출을 `SimpleFunc();` 한 줄로 바꿔 본다. 두 경로가 서로 다른 `Base` 부분 객체로 이어지므로 컴파일 오류가 난다.
 
 > [!NOTE]
 > **기초 타입으로 변환하기**
@@ -32,7 +70,7 @@ void ComplexFunc() {
 
 ## 2. 두 경로에서 같은 Base를 쓰고 싶다면?
 
-이번에는 두 중간 클래스가 `virtual public Base`로 상속한다. 이를 **가상 상속**이라고 한다. `LastDerived` 객체 안에서 두 경로가 하나의 `Base` 부분 객체를 공유하므로, 어느 쪽을 거쳐도 같은 `base_val`을 읽는다. `SimpleFunc()`에는 여전히 `virtual`이 붙어 있지 않다.
+1절의 전체 예제와 비교해 보자. 이번에는 두 중간 클래스가 `virtual public Base`로 상속한다. 이를 **가상 상속**이라고 한다. `LastDerived` 객체 안에서 두 경로가 하나의 `Base` 부분 객체를 공유하므로, 어느 쪽을 거쳐도 같은 `base_val`을 읽는다. `SimpleFunc()`에는 여전히 `virtual`이 붙어 있지 않다.
 
 ```cpp
 #include <iostream>
@@ -83,7 +121,7 @@ int main() {
 
 ### 업캐스팅하면 포인터에 어떤 주소가 들어갈까?
 
-위 예제의 `main()`에서 `LastDerived ld;` 다음에 아래 코드를 넣어 보자. 1절처럼 일반 상속으로 바꾼 버전에도 같은 코드를 넣을 수 있다.
+1절과 2절의 전체 예제를 각각 별도의 파일로 두고, 각 `main()`의 `LastDerived ld;` 바로 다음에 아래 코드를 붙인다. 출력되는 주소는 실행 환경에 따라 달라질 수 있으므로 마지막 줄의 `false`와 `true`를 비교하면 된다.
 
 ```cpp
 MiddleDerivedOne* one = &ld;
@@ -176,7 +214,7 @@ int main() {
 
 ### 두 중간 클래스가 모두 오버라이드하면?
 
-`MiddleDerivedTwo`에도 `void SimpleFunc() override`를 추가하면, 공유 `Base`의 같은 가상 함수에 서로 다른 최종 오버라이더가 생긴다. 이 경우 호출 문장을 지워도 `LastDerived`의 클래스 정의 자체가 컴파일되지 않는다. `LastDerived`에서 다시 오버라이드해 두 경로에 적용할 구현을 정하면 해결된다. 예를 들어 다음 함수를 `LastDerived`에 추가한다.
+`MiddleDerivedTwo`에도 `void SimpleFunc() override`를 추가하면, 공유 `Base`의 같은 가상 함수에 서로 다른 최종 오버라이더가 생긴다. 이 경우 호출 문장을 지워도 `LastDerived`의 클래스 정의 자체가 컴파일되지 않는다. `LastDerived`에서 다시 오버라이드해 두 경로에 적용할 구현을 정하면 해결된다. 두 중간 클래스에 오버라이드가 있는 상태에서, 아래 함수를 `LastDerived`의 `public:` 영역에 있는 `ComplexFunc()` 앞에 추가한다.
 
 ```cpp
 void SimpleFunc() override {
@@ -188,11 +226,11 @@ void SimpleFunc() override {
 
 ## 4. Chromium에서는 어디에 썼을까? (AI Search)
 
-Chromium의 `DevToolsTrustTokenBrowsertest`는 브라우저 테스트 하나에서 개발자 도구 프로토콜과 Trust Token 테스트 서버를 함께 사용한다. 이 두 테스트 기반 클래스가 공통으로 쓰는 `ContentBrowserTest`를 어떻게 공유하고, 양쪽 준비 코드를 어떻게 실행하는지 살펴보자. 아래 코드는 모두 Chromium의 같은 리비전에서 관련 부분을 발췌했다. 생략한 부분은 주석으로 표시했다.
+Chromium의 `DevToolsTrustTokenBrowsertest`는 브라우저 테스트 하나에서 개발자 도구 프로토콜과 Trust Token 테스트 서버를 함께 사용한다. 이 두 테스트 기반 클래스가 공통으로 쓰는 `ContentBrowserTest`를 어떻게 공유하고, 양쪽 준비 코드를 어떻게 실행하는지 살펴보자. 아래 발췌는 Chromium의 같은 리비전에서 상속 선언과 준비·종료 함수에 해당하는 부분만 골랐다. 먼저 누가 공통 기초 클래스를 공유하는지 확인하고, 이어서 프레임워크가 부르는 함수에서 각 중간 클래스의 구현까지 따라간다.
 
 ### 두 상속 경로가 만나는 곳
 
-먼저 두 테스트 기반 클래스의 선언을 보면 `ContentBrowserTest` 앞에 각각 `virtual public`이 붙어 있다. 두 클래스에 다른 기초 클래스도 있지만, 여기서 공유하는 것은 `ContentBrowserTest` 부분이다. [프로토콜 테스트 헤더](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/protocol/devtools_protocol_test_support.h#L17) · [Trust Token 테스트 헤더](https://github.com/chromium/chromium/blob/c22be54/content/browser/network/trust_token_browsertest.h#L39)
+먼저 두 테스트 기반 클래스의 선언을 보면 `ContentBrowserTest` 앞에 각각 `virtual public`이 붙어 있다. 두 클래스에 다른 기초 클래스도 있지만, 여기서 공유하는 것은 `ContentBrowserTest` 부분이다. [프로토콜 테스트 헤더](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/protocol/devtools_protocol_test_support.h#L16-L34) · [Trust Token 테스트 헤더](https://github.com/chromium/chromium/blob/c22be54/content/browser/network/trust_token_browsertest.h#L30-L47)
 
 ```cpp
 class DevToolsProtocolTest : virtual public ContentBrowserTest,
@@ -200,18 +238,19 @@ class DevToolsProtocolTest : virtual public ContentBrowserTest,
                              public TestDevToolsProtocolClient {
  protected:
   void SetUpOnMainThread() override;
-  // 나머지 선언 생략
+  void TearDownOnMainThread() override;
+  // 프로토콜 클라이언트 관련 멤버 생략
 };
 
 class TrustTokenBrowsertest : virtual public ContentBrowserTest,
                               public WebContentsObserver {
  public:
   void SetUpOnMainThread() override;
-  // 나머지 선언 생략
+  // 접근 관찰 콜백과 테스트 서버 멤버 생략
 };
 ```
 
-최종 테스트 클래스는 이 두 클래스를 공개 상속한다. 직접 상속 목록에 `virtual`이 없더라도, 두 중간 클래스가 이미 `ContentBrowserTest`를 가상 상속했으므로 최종 객체 안에는 `ContentBrowserTest` 부분이 하나만 생긴다. [최종 테스트 클래스](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/devtools_trust_token_browsertest.cc#L23)
+최종 테스트 클래스는 이 두 클래스를 공개 상속한다. 직접 상속 목록에 `virtual`이 없더라도, 두 중간 클래스가 이미 `ContentBrowserTest`를 가상 상속했으므로 최종 객체 안에는 `ContentBrowserTest` 부분이 하나만 생긴다. [최종 테스트 클래스](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/devtools_trust_token_browsertest.cc#L21-L31)
 
 ```text
 DevToolsTrustTokenBrowsertest
@@ -221,9 +260,11 @@ DevToolsTrustTokenBrowsertest
 
 ### 준비와 종료는 어디서 실행할까?
 
-위 헤더의 `void SetUpOnMainThread() override;`가 기초 클래스의 가상 함수를 재정의하는 선언이다. 아래 `.cc` 코드에는 같은 함수의 본문을 정의한다. `override`는 클래스 안의 선언에 붙인다.
+테스트 프레임워크의 `BrowserTestBase`는 테스트 본문 앞에서 `SetUpOnMainThread()`를, 본문 뒤에서 `TearDownOnMainThread()`를 가상 호출한다. 이 예에서 실행되는 첫 구현은 두 함수 모두 최종 테스트 클래스인 `DevToolsTrustTokenBrowsertest`의 오버라이드다. [프레임워크 호출 지점](https://github.com/chromium/chromium/blob/c22be54/content/public/test/browser_test_base.cc#L909-L939)
 
-두 중간 클래스는 테스트 준비 작업을 각각 구현한다. `TrustTokenBrowsertest` 쪽에서는 로컬 호스트 이름을 루프백 주소로 연결하도록 설정하고, HTTPS 테스트 서버의 인증서와 요청 처리기를 준비한다. `DevToolsProtocolTest` 쪽의 준비 함수도 테스트 호스트가 루프백 주소를 가리키도록 설정한다. 다음은 실제 함수의 관련 부분이다. [Trust Token 준비 구현](https://github.com/chromium/chromium/blob/c22be54/content/browser/network/trust_token_browsertest.cc#L97) · [프로토콜 준비·종료 구현](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/protocol/devtools_protocol_test_support.cc#L27)
+두 중간 클래스의 헤더에 있는 `SetUpOnMainThread() override`는 준비 함수를 재정의한다는 선언이다. 아래 `.cc` 코드에는 두 함수의 실제 구현이 있다.
+
+두 중간 클래스는 테스트 준비 작업을 각각 구현한다. `TrustTokenBrowsertest` 쪽에서는 로컬 호스트 이름을 루프백 주소로 연결하도록 설정하고, HTTPS 테스트 서버의 인증서와 요청 처리기를 준비한다. `DevToolsProtocolTest` 쪽의 준비 함수도 테스트 호스트가 루프백 주소를 가리키도록 설정한다. Trust Token 쪽은 마지막에 웹 콘텐츠를 관찰 대상으로 등록하고 서버를 시작한다. [Trust Token 준비 구현](https://github.com/chromium/chromium/blob/c22be54/content/browser/network/trust_token_browsertest.cc#L91-L105) · [프로토콜 준비·종료 구현](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/protocol/devtools_protocol_test_support.cc#L27)
 
 ```cpp
 void TrustTokenBrowsertest::SetUpOnMainThread() {
@@ -238,7 +279,8 @@ void TrustTokenBrowsertest::SetUpOnMainThread() {
 
   network::test::RegisterTrustTokenTestHandlers(&server_, &request_handler_);
 
-  // 이후 서버 초기화 코드 생략
+  TrustTokenBrowsertest::Observe(shell()->web_contents());
+  ASSERT_TRUE(server_.Start());
 }
 
 void DevToolsProtocolTest::SetUpOnMainThread() {
@@ -250,7 +292,7 @@ void DevToolsProtocolTest::TearDownOnMainThread() {
 }
 ```
 
-최종 클래스의 `SetUpOnMainThread()`와 `TearDownOnMainThread()`는 각각 Trust Token 쪽을 먼저 부르고, DevTools 프로토콜 쪽을 이어서 부른다. [최종 테스트 클래스의 준비·종료 구현](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/devtools_trust_token_browsertest.cc#L23-L34)
+최종 클래스의 `SetUpOnMainThread()`와 `TearDownOnMainThread()`는 각각 Trust Token 쪽을 먼저 부르고, DevTools 프로토콜 쪽을 이어서 부른다. [최종 테스트 클래스의 준비·종료 구현](https://github.com/chromium/chromium/blob/c22be54/content/browser/devtools/devtools_trust_token_browsertest.cc#L21-L32)
 
 ```cpp
 class DevToolsTrustTokenBrowsertest : public DevToolsProtocolTest,
@@ -266,9 +308,17 @@ class DevToolsTrustTokenBrowsertest : public DevToolsProtocolTest,
     DevToolsProtocolTest::TearDownOnMainThread();
   }
 
-  // 나머지 테스트 도우미 생략
+  // 테스트 본문에서 사용하는 토큰 조회·검증 도우미 생략
 };
 ```
+
+| 단계 | 최종 테스트 클래스에서 이어지는 호출 |
+| --- | --- |
+| 준비 | `TrustTokenBrowsertest::SetUpOnMainThread()`로 서버를 준비한 뒤 `DevToolsProtocolTest::SetUpOnMainThread()`를 호출한다. |
+| 테스트 본문 | 프레임워크가 해당 테스트의 본문을 실행한다. |
+| 종료 | `TrustTokenBrowsertest::TearDownOnMainThread()`는 상속받은 기본 구현을 호출하고, `DevToolsProtocolTest::TearDownOnMainThread()`는 프로토콜 클라이언트를 분리한다. |
+
+`TrustTokenBrowsertest` 헤더에 종료 함수가 따로 선언돼 있지 않은 것은 `BrowserTestBase`의 빈 기본 구현을 상속하기 때문이다. [기본 준비·종료 함수](https://github.com/chromium/chromium/blob/c22be54/content/public/test/browser_test_base.h#L74-L81)
 
 여기서 앞의 `LastDerived` 예제와 같은 두 단계가 보인다. 먼저 **가상 상속**으로 `ContentBrowserTest` 부분을 공유한다. 두 중간 클래스의 포인터를 각각 `ContentBrowserTest*`로 변환한다면 둘 다 같은 부분 객체를 가리킨다. 그다음 **가상 함수 오버라이드**로 테스트 프레임워크가 호출할 준비 동작을 하나로 정한다. 두 중간 클래스가 모두 `SetUpOnMainThread()`를 오버라이드했으므로, 최종 테스트 클래스의 오버라이드가 없으면 공유 기초 부분의 최종 오버라이더가 둘이 된다.
 
